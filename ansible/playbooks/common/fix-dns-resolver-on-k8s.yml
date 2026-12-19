@@ -1,0 +1,28 @@
+---
+- name: Fix DNS resolve on k8s nodes
+  hosts: k8s_cluster
+  become: true
+  tasks:
+    - name: Remove existing resolv.conf
+      ansible.builtin.file:
+        path: /etc/resolv.conf
+        state: absent
+
+    - name: Create new resolv.conf with local DNS
+      ansible.builtin.copy:
+        dest: /etc/resolv.conf
+        content: |
+          nameserver 192.168.10.2
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Lock resolv.conf to prevent overwriting by NetworkManager
+      ansible.builtin.command: chattr +i /etc/resolv.conf
+      changed_when: false
+
+    - name: Restart systemd-resolved
+      ansible.builtin.systemd:
+        name: systemd-resolved
+        state: restarted
+      failed_when: false

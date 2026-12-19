@@ -1,0 +1,73 @@
+---
+# ## Разбиение на два плея, потому что для прямого скачивания с S3 нужен некий boto3,
+#   на pve его ставить ни к чему, поэтому сначала в контейнер на раннере, потом простое копирование
+
+- name: Upload LXC templates to Proxmox nodes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    s3_endpoint: "http://192.168.10.33:3900"
+    s3_bucket: "lxc-templates"
+    templates:
+      - ubuntu-26.04-standard_26.04-1_amd64.tar.zst
+      - rockylinux-9-default_20240912_amd64.tar.xz
+      - debian-13-standard_13.1-2_amd64.tar.zst
+    local_cache: "/tmp/lxc-templates"
+    s3_access_key: "{{ lookup( 'env', 'GARAGE_TEMPLATES_ACCESS_KEY') }}"
+    s3_secret_key: "{{ lookup( 'env', 'GARAGE_TEMPLATES_SECRET_KEY') }}"
+
+  tasks:
+    - name: Create local cache directory
+      ansible.builtin.file:
+        path: "{{ local_cache }}"
+        state: directory
+        mode: "0755"
+
+    - name: Download templates from S3 to container
+      amazon.aws.s3_object:
+        endpoint_url: "{{ s3_endpoint }}"
+        bucket: "{{ s3_bucket }}"
+        object: "{{ item }}"
+        dest: "{{ local_cache }}/{{ item }}"
+        mode: get
+        access_key: "{{ s3_access_key }}"
+        secret_key: "{{ s3_secret_key }}"
+        validate_bucket_name: false
+        validate_certs: false
+        region: "homelab"
+        aws_config:
+          s3:
+            addressing_style: path
+      loop: "{{ templates }}"
+
+- name: Copy templates to Proxmox nodes
+  hosts: pve
+  become: true
+
+  vars:
+    templates_dir: "/var/lib/vz/template/cache"
+    local_cache: "/tmp/lxc-templates"
+    templates:
+      - ubuntu-26.04-standard_26.04-1_amd64.tar.zst
+      - rockylinux-9-default_20240912_amd64.tar.xz
+      - debian-13-standard_13.1-2_amd64.tar.zst
+
+  tasks:
+    - name: Ensure template directory exists
+      ansible.builtin.file:
+        path: "{{ templates_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Copy templates to Proxmox nodes
+      ansible.builtin.copy:
+        src: "{{ local_cache }}/{{ item }}"
+        dest: "{{ templates_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: "{{ templates }}"

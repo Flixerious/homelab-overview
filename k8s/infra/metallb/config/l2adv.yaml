@@ -1,0 +1,11 @@
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: default-l2-advertisement
+spec:
+  ipAddressPools:
+    - ingress-ip
+    - teamspeak-ip
+    - prometheus-ip
+    - loki-ip
+    - service-pool

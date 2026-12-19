@@ -1,0 +1,5 @@
+/.ansible
+/secrets/
+/.cache/
+/network/backup/
+ansible/playbooks/network/backup/

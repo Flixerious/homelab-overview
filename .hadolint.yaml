@@ -1,0 +1,9 @@
+failure-threshold: warning
+
+ignored:
+  # Версии пакетов фиксируются тегом базового образа.
+  - DL3008
+
+trustedRegistries:
+  - docker.io
+  - registry.k8s.io

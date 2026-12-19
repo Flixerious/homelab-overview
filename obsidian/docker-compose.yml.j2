@@ -1,0 +1,14 @@
+services:
+  couchdb:
+    image: couchdb:3.4 
+    container_name: couchdb-obsidian
+    user: "5984:5984" 
+    environment:
+      - COUCHDB_USER={{ OBSIDIAN_COUCHDB_USER }}
+      - COUCHDB_PASSWORD= {{ OBSIDIAN_COUCHDB_PASS }}
+    volumes:
+      - ./couchdb-data:/opt/couchdb/data
+      - ./couchdb-etc:/opt/couchdb/etc/local.d
+    ports:
+      - "0.0.0.0:5984:5984"
+    restart: unless-stopped

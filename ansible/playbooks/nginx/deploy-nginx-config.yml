@@ -1,0 +1,96 @@
+---
+- name: Deploy nginx config
+  hosts: nginx
+  become: true
+
+  tasks:
+    - name: Verify installation
+      ansible.builtin.package:
+        name:
+          - nginx
+          - certbot
+        state: present
+
+    - name: Deploy OpenSSL config for certbot
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../edge-proxy/openssl-x25519.cnf"
+        dest: /etc/ssl/openssl-x25519.cnf
+        owner: root
+        group: root
+        mode: "0644"
+      when: inventory_hostname == 'edge-proxy'
+
+    - name: Ensure certbot systemd drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/certbot.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      when: inventory_hostname == 'edge-proxy'
+
+    - name: Configure certbot to use X25519 groups
+      ansible.builtin.copy:
+        content: |
+          [Service]
+          Environment=OPENSSL_CONF=/etc/ssl/openssl-x25519.cnf
+        dest: /etc/systemd/system/certbot.service.d/openssl.conf
+        owner: root
+        group: root
+        mode: "0644"
+      when: inventory_hostname == 'edge-proxy'
+      notify: Reload systemd
+
+    - name: Cleanup existing sites
+      ansible.builtin.file:
+        path: /etc/nginx/{{ item }}
+        state: absent
+      loop:
+        - sites-available
+        - sites-enabled
+
+    - name: Ensure that sites-enabled is created
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled
+        state: directory
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Common nginx files copy
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../{{ inventory_hostname }}/"
+        dest: /etc/nginx/
+        owner: root
+        group: root
+        mode: "0644"
+        force: true
+
+    - name: Find available site configs
+      ansible.builtin.find:
+        paths: /etc/nginx/sites-available
+        file_type: file
+      register: nginx_sites
+
+    - name: Enable available sites
+      ansible.builtin.file:
+        src: "{{ item.path }}"
+        dest: "/etc/nginx/sites-enabled/{{ item.path | basename }}"
+        state: link
+      loop: "{{ nginx_sites.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+
+    - name: Validate nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Reload nginx config
+      ansible.builtin.systemd:
+        name: nginx.service
+        state: reloaded
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true

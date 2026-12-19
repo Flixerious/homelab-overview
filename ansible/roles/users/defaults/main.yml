@@ -1,0 +1,10 @@
+---
+users:
+  - name: ansible
+    password_env: ANSIBLE_PASSWORD
+    key_env: ANSIBLE_SSH_KEY_PUBL
+  - name: flixerious
+    password_env: FLIXERIOUS_PASSWORD
+    key_env: HOMELAB_SSH_KEY_PUBL
+
+users_enforce_password: true

@@ -1,0 +1,40 @@
+---
+- name: Deploy PostgreSQL configuration
+  hosts: postgres
+  become: true
+  vars:
+    postgres_version: "17"
+    postgres_cluster: main
+    postgres_conf_dir: "/etc/postgresql/{{ postgres_version }}/{{ postgres_cluster }}"
+
+  tasks:
+    - name: Deploy postgresql.conf
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../postgres/postgresql.conf.j2"
+        dest: "{{ postgres_conf_dir }}/postgresql.conf"
+        owner: postgres
+        group: postgres
+        mode: "0644"
+        backup: true
+      notify: Restart PostgreSQL
+
+    - name: Deploy pg_hba.conf
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../postgres/pg_hba.conf.j2"
+        dest: "{{ postgres_conf_dir }}/pg_hba.conf"
+        owner: postgres
+        group: postgres
+        mode: "0640"
+        backup: true
+      notify: Reload PostgreSQL
+
+  handlers:
+    - name: Restart PostgreSQL
+      ansible.builtin.command: >-
+        /usr/bin/pg_ctlcluster {{ postgres_version }} {{ postgres_cluster }} restart
+      changed_when: true
+
+    - name: Reload PostgreSQL
+      ansible.builtin.command: >-
+        /usr/bin/pg_ctlcluster {{ postgres_version }} {{ postgres_cluster }} reload
+      changed_when: true

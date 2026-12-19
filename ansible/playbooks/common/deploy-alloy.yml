@@ -1,0 +1,23 @@
+---
+- name: Deploy Grafana Alloy on Linux hosts
+  hosts: "{{ target_hosts | default('base_hardening') }}"
+  become: true
+  vars:
+    GARAGE_METRICS_TOKEN: "{{ lookup ('env', 'GARAGE_METRICS_TOKEN') }}"
+    alloy_roles:
+      gitlab-host: gitlab
+      gitlab-runner: runner
+      postgres: postgres
+      nfs-share: nfs
+      garage-01: garage
+      pbs-01: pbs
+      pi-hole: pihole
+      edge-proxy: edge
+      local-proxy: local
+      foundry: foundry
+      nextexplorer: nextexplorer
+      obsidian: obsidian
+      ntfy: ntfy
+    alloy_node_role: "{{ alloy_roles.get(inventory_hostname, 'linux') }}"
+  roles:
+    - alloy

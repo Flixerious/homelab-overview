@@ -1,0 +1,48 @@
+workflow:
+  rules:
+    - when: always
+
+stages:
+  - test
+  - deploy
+
+variables:
+  ANSIBLE_CONFIG: "$CI_PROJECT_DIR/ansible/ansible.cfg"
+  ANSIBLE_INVENTORY: "$CI_PROJECT_DIR/ansible/inventory.ini"
+
+default:
+  image: $CI_REGISTRY_IMAGE/ansible_hl:latest
+  before_script:
+    - 'echo "image: $CI_JOB_IMAGE"'
+    - cd ansible
+    - cp "$ANSIBLE_SSH_KEY_PRIV" /root/.ssh/ansible
+    - cp "$HOMELAB_SSH_KEY_PRIV" /root/.ssh/homelab
+    - prepare-ssh-keys /root/.ssh/ansible /root/.ssh/homelab
+
+deploy_gitlab_dry_run:
+  stage: test
+  script:
+    - ansible-playbook playbooks/gitlab/deploy-gitlab.yml --check --diff || EXIT_CODE=$?
+    - |
+      if [ "${EXIT_CODE:-0}" -eq 4 ]; then
+        echo "::warning::Some hosts were unreachable, but no tasks failed"
+        exit 0
+      fi
+      exit ${EXIT_CODE:-0}
+  rules:
+    - when: manual
+  allow_failure: true
+
+deploy_gitlab:
+  stage: deploy
+  script:
+    - ansible-playbook playbooks/gitlab/deploy-gitlab.yml || EXIT_CODE=$?
+    - |
+      if [ "${EXIT_CODE:-0}" -eq 4 ]; then
+        echo "::warning::Some hosts were unreachable, deploy continued"
+        exit 0
+      fi
+      exit ${EXIT_CODE:-0}
+  needs: []
+  rules:
+    - when: manual

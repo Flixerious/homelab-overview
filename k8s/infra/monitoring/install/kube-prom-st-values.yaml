@@ -1,0 +1,62 @@
+grafana:
+  enabled: true
+  persistence:
+    enabled: false
+  envFromSecrets:
+    - name: grafana-db-credentials
+      optional: false
+  grafana.ini:
+    database:
+      type: postgres
+      ssl_mode: disable
+  admin:
+    existingSecret: grafana-admin-credentials
+    userKey: admin-user
+    passwordKey: admin-password
+  ingress:
+    enabled: false
+
+prometheus:
+  service:
+    type: LoadBalancer
+    annotations:
+      metallb.universe.tf/address-pool: prometheus-ip
+  prometheusSpec:
+    retention: 15d
+    walCompression: true
+    enableRemoteWriteReceiver: true
+    terminationGracePeriodSeconds: 120
+    containers:
+      - name: prometheus
+        startupProbe:
+          failureThreshold: 200
+          periodSeconds: 15
+          timeoutSeconds: 5
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: nfs-k8s
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 100Gi
+    scrapeConfigSelector: {}
+    scrapeConfigNamespaceSelector: {}
+
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: nfs-k8s
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+nodeExporter:
+  enabled: true
+
+kubeStateMetrics:
+  enabled: true

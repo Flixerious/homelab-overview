@@ -1,0 +1,15 @@
+[Unit]
+Description=Garage S3-like Storage
+After=network.target
+
+[Service]
+User=garage
+Group=garage
+ExecStart=/usr/bin/garage server
+Restart=always
+RestartSec=5
+LimitNOFILE=65536
+Environment=GARAGE_CONFIG_FILE=/etc/garage.toml
+
+[Install]
+WantedBy=multi-user.target

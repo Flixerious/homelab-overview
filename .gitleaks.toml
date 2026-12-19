@@ -1,0 +1,9 @@
+title = "homelab_overview"
+
+[allowlist]
+description = "Находки Sealed secret"
+paths = [
+  '''k8s/apps/.*-secret\.yaml$''',
+  '''k8s/infra/monitoring/install/.*-secret\.yaml$''',
+  '''k8s/infra/argocd/config/argo-main-repo\.yml$''',
+]

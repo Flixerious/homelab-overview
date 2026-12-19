@@ -1,0 +1,5 @@
+---
+users_admin_group: sudo
+users_shell: /bin/bash
+users_packages:
+  - sudo

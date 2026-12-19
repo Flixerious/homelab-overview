@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: teamspeak-headless
+  labels:
+    app: teamspeak
+    type: headless
+    monitoring: enabled
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    app: teamspeak
+  ports:
+    - port: 9987
+      targetPort: 9987
+      protocol: UDP
+      name: voice
+
+    - port: 30033
+      targetPort: 30033
+      protocol: TCP
+      name: filetransfer
+
+    - port: 9187
+      name: metrics
+      protocol: TCP

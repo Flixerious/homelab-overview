@@ -1,0 +1,21 @@
+[Unit]
+Description=Prometheus exporter for Pi-hole
+Documentation=https://github.com/eko/pihole-exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pihole
+Group=pihole
+EnvironmentFile=/etc/default/pihole-exporter
+ExecStart=/usr/local/bin/pihole_exporter
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

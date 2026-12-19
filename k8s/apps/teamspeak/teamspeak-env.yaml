@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: teamspeak-env
+data:
+  TSSERVER_LICENSE_ACCEPTED: "accept"
+  TSSERVER_METRICS_ENABLED: "1"
+  TSSERVER_METRICS_IP: "0.0.0.0"
+  TSSERVER_METRICS_PORT: "9187"

@@ -1,0 +1,16 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: argocd-route
+  labels:
+    app: argocd
+    version: 3.5.3
+spec:
+  entryPoints:
+    - web-internal
+  routes:
+    - match: Host(`argo.flixerious.ru`)
+      kind: Rule
+      services:
+        - name: argocd-server
+          port: 80

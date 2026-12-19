@@ -1,0 +1,15 @@
+delete nat destination rule 13
+delete nat destination rule 30
+delete nat destination rule 31
+delete firewall ipv4 name OUTSIDE-LOCAL rule 30
+delete firewall ipv4 name OUTSIDE-LOCAL rule 31
+delete system name-server 1.1.1.1
+delete system name-server 8.8.8.8
+delete service ntp allow-client address 127.0.0.0/8
+delete service ntp allow-client address 169.254.0.0/16
+delete service ntp allow-client address 10.0.0.0/8
+delete service ntp allow-client address 172.16.0.0/12
+delete service ntp allow-client address 192.168.0.0/16
+delete service ntp allow-client address ::1/128
+delete service ntp allow-client address fe80::/10
+delete service ntp allow-client address fc00::/7

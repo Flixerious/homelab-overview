@@ -1,0 +1,126 @@
+---
+- name: Download Obsidian backup from S3 to runner
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    s3_endpoint: "http://192.168.10.33:3900"
+    s3_bucket: "obsidian"
+    s3_backup_file: "obsidian_backup.tar.gz"
+    s3_access_key: "{{ lookup('env', 'GARAGE_OBSIDIAN_ACCESS_KEY') }}"
+    s3_secret_key: "{{ lookup('env', 'GARAGE_OBSIDIAN_SECRET_KEY') }}"
+    local_cache: "/tmp/obsidian-cache"
+
+  tasks:
+    - name: Create local cache directory on runner
+      ansible.builtin.file:
+        path: "{{ local_cache }}"
+        state: directory
+        mode: "0755"
+
+    - name: Download Obsidian backup from S3 to runner cache
+      amazon.aws.s3_object:
+        endpoint_url: "{{ s3_endpoint }}"
+        bucket: "{{ s3_bucket }}"
+        object: "{{ s3_backup_file }}"
+        dest: "{{ local_cache }}/{{ s3_backup_file }}"
+        access_key: "{{ s3_access_key }}"
+        secret_key: "{{ s3_secret_key }}"
+        mode: get
+        validate_bucket_name: false
+        validate_certs: false
+        region: "homelab"
+        aws_config:
+          s3:
+            addressing_style: path
+
+- name: Deploy obsidian instance
+  hosts: obsidian
+  become: true
+
+  vars:
+    s3_backup_file: "obsidian_backup.tar.gz"
+    local_cache: "/tmp/obsidian-cache"
+    OBSIDIAN_COUCHDB_PASS: "{{ lookup('env', 'OBSIDIAN_COUCHDB_PASS') }}"
+    OBSIDIAN_COUCHDB_USER: "{{ lookup('env', 'OBSIDIAN_COUCHDB_USER') }}"
+
+  tasks:
+    - name: Ensure required packages are installed
+      ansible.builtin.package:
+        name:
+          - ca-certificates
+          - curl
+          - gnupg
+          - tar
+        state: present
+
+    - name: Ensure docker is installed
+      ansible.builtin.command: docker -v
+      register: docker_check
+      failed_when: false
+      changed_when: false
+
+    - name: Download Docker install script
+      ansible.builtin.get_url:
+        url: https://get.docker.com
+        dest: /tmp/get-docker.sh
+        mode: "0755"
+      when: docker_check.rc != 0
+
+    - name: Install Docker if missing
+      ansible.builtin.command:
+        cmd: /tmp/get-docker.sh
+        creates: /usr/bin/docker
+      when: docker_check.rc != 0
+
+    - name: Ensure docker is up and running
+      ansible.builtin.systemd:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create dir tree
+      ansible.builtin.file:
+        state: directory
+        path: /opt/obsidian
+        mode: "0755"
+
+    - name: Copy compose template
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../obsidian/docker-compose.yml.j2"
+        dest: /opt/obsidian/docker-compose.yml
+        owner: flixerious
+        group: flixerious
+        mode: "0644"
+        force: true
+
+    - name: Unarchive backup data directly to target
+      ansible.builtin.unarchive:
+        src: "{{ local_cache }}/{{ s3_backup_file }}"
+        dest: /opt/obsidian/
+        remote_src: false
+
+    - name: Ensure correct permissions for CouchDB data
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "5984"
+        group: "5984"
+        recurse: true
+      failed_when: false
+      loop:
+        - /opt/obsidian/couchdb-data
+        - /opt/obsidian/couchdb-etc
+
+    - name: Start compose
+      community.docker.docker_compose_v2:
+        project_src: /opt/obsidian/
+        state: present
+        pull: always
+        recreate: always
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true

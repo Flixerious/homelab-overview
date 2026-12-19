@@ -1,0 +1,13 @@
+---
+profile: production
+
+enable_list:
+  - args
+
+exclude_paths:
+  - .ansible/
+  - secrets/
+
+### Отключение проверки имени переменных, иначе ругается на UPPER_CASE, что соотвествует переменным в GitLab
+skip_list:
+  - var-naming

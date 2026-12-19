@@ -1,0 +1,135 @@
+// ==========================================
+// 1. ЛОГИ -> Loki
+// ==========================================
+loki.source.journal "{{ alloy_node_role }}_logs" {
+format_as_json = false
+forward_to = [loki.write.main.receiver]
+labels = {
+host = "{{ inventory_hostname }}",
+env = "homelab",
+role = "{{ alloy_node_role }}",
+job = "{{ alloy_node_role }}-journal",
+}
+}
+
+loki.write "main" {
+endpoint {
+url = "{{ loki_endpoint }}/loki/api/v1/push"
+headers = {
+"X-Scope-OrgID" = "1",
+}
+}
+}
+
+// ==========================================
+// 2. МЕТРИКИ
+// ==========================================
+
+// А. Базовые метрики ОС (универсально для всех Linux)
+prometheus.exporter.unix "system" {}
+
+prometheus.scrape "local_system" {
+targets = prometheus.exporter.unix.system.targets
+forward_to = [prometheus.remote_write.main.receiver]
+}
+
+{% if alloy_node_role == 'pve' %}
+// Б. Метрики PVE через OTLP (только для группы pve)
+otelcol.receiver.otlp "pve_metrics" {
+http {
+endpoint = "0.0.0.0:4318"
+}
+
+grpc {
+endpoint = "0.0.0.0:4317"
+}
+
+output {
+metrics = [otelcol.exporter.prometheus.pve_to_prom.input]
+}
+}
+
+otelcol.exporter.prometheus "pve_to_prom" {
+forward_to = [prometheus.remote_write.main.receiver]
+}
+{% endif %}
+
+{% if alloy_node_role == 'garage' %}
+// Garage: собственные метрики на admin-порту 3903
+prometheus.scrape "garage" {
+targets = [{__address__ = "127.0.0.1:3903", job = "garage"}]
+forward_to = [prometheus.remote_write.main.receiver]
+bearer_token = "{{ GARAGE_METRICS_TOKEN }}"
+}
+{% endif %}
+
+{% if alloy_node_role == 'postgres' %}
+// postgres_exporter слушает локально
+prometheus.scrape "postgres" {
+targets = [{__address__ = "127.0.0.1:9187", job = "postgres"}]
+forward_to = [prometheus.remote_write.main.receiver]
+}
+{% endif %}
+
+{% if alloy_node_role == 'gitlab' %}
+// GitLab Omnibus: собственные экспортеры на localhost
+prometheus.scrape "gitlab_exporter" {
+  targets    = [{__address__ = "127.0.0.1:9168", job = "gitlab-exporter", instance = "gitlab.flixerious.ru"}]
+  forward_to = [prometheus.remote_write.main.receiver]
+}
+
+prometheus.scrape "gitlab_puma" {
+  targets      = [{__address__ = "127.0.0.1:8080", job = "gitlab-puma", instance = "gitlab.flixerious.ru"}]
+  metrics_path = "/-/metrics"
+  forward_to   = [prometheus.remote_write.main.receiver]
+}
+
+prometheus.scrape "gitlab_gitaly" {
+  targets    = [{__address__ = "127.0.0.1:9236", job = "gitlab-gitaly", instance = "gitlab.flixerious.ru"}]
+  forward_to = [prometheus.remote_write.main.receiver]
+}
+
+prometheus.scrape "gitlab_postgres" {
+  targets    = [{__address__ = "127.0.0.1:9187", job = "gitlab-postgres", instance = "gitlab.flixerious.ru"}]
+  forward_to = [prometheus.remote_write.main.receiver]
+}
+{% endif %}
+
+{% if alloy_node_role == 'runner' %}
+prometheus.scrape "gitlab_runner" {
+  targets = [{
+    __address__ = "127.0.0.1:9252",
+    job         = "gitlab-runner",
+    instance    = "runner",
+    runner      = "alpine runner",
+  }]
+  forward_to = [prometheus.remote_write.main.receiver]
+}
+{% endif %}
+
+{% if alloy_node_role == 'pihole' %}
+prometheus.scrape "pihole" {
+  targets    = [{__address__ = "127.0.0.1:9617", job = "pihole", instance = "pihole"}]
+  forward_to = [prometheus.remote_write.main.receiver]
+}
+{% endif %}
+
+// В. Отправка в Prometheus с глобальными метками
+prometheus.remote_write "main" {
+endpoint {
+url = "{{ prometheus_endpoint }}/api/v1/write"
+}
+
+external_labels = {
+env = "homelab",
+host = "{{ inventory_hostname }}",
+role = "{{ alloy_node_role }}",
+}
+}
+
+{% if alloy_extra_config | length > 0 %}
+// ==========================================
+// 3. ДОПОЛНИТЕЛЬНЫЕ ИСТОЧНИКИ (экспортеры)
+// ==========================================
+{{ alloy_extra_config }}
+{% endif %}

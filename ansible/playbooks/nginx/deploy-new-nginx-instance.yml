@@ -1,0 +1,39 @@
+---
+- name: Deploy new nginx instanсe
+  hosts: nginx
+  become: true
+
+  tasks:
+    - name: Install packages
+      ansible.builtin.package:
+        name:
+          - nginx
+          - certbot
+        state: present
+
+    - name: Create dir for acme challenge
+      ansible.builtin.file:
+        path: /var/www/_letsencrypt
+        mode: "0755"
+        state: directory
+      when: inventory_hostname != 'local-proxy'
+
+    - name: Ensure letsencrypt live directory exists
+      ansible.builtin.file:
+        path: /etc/letsencrypt/live/flixerious.ru
+        state: directory
+        mode: "0755"
+      when: inventory_hostname != 'local-proxy'
+
+    - name: Generate temporary cert to allow nginx to start
+      ansible.builtin.command: >
+        openssl req -x509 -nodes -days 1 -newkey rsa:2048
+        -keyout /etc/letsencrypt/live/flixerious.ru/privkey.pem
+        -out /etc/letsencrypt/live/flixerious.ru/fullchain.pem
+        -subj "/CN=flixerious.ru"
+      when: inventory_hostname != 'local-proxy'
+      register: temp_cert_gen
+      changed_when: temp_cert_gen.rc == 0
+
+- name: Import local certs update
+  ansible.builtin.import_playbook: update-nginx-local-certs.yml

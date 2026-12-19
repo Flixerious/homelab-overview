@@ -1,0 +1,21 @@
+workflow:
+  rules:
+    - when: always
+
+stages:
+  - build
+
+build_and_push_quality:
+  stage: build
+  script:
+    - >
+      docker build
+      -t $CI_REGISTRY_IMAGE/quality_hl:$CI_COMMIT_SHORT_SHA
+      docker_images/quality/
+    - echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin $CI_REGISTRY
+    - docker push $CI_REGISTRY_IMAGE/quality_hl:$CI_COMMIT_SHORT_SHA
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        docker tag $CI_REGISTRY_IMAGE/quality_hl:$CI_COMMIT_SHORT_SHA $CI_REGISTRY_IMAGE/quality_hl:latest
+        docker push $CI_REGISTRY_IMAGE/quality_hl:latest
+      fi

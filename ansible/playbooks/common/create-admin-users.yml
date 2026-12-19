@@ -1,0 +1,95 @@
+---
+- name: Bootstrap and ensure admin users on all hosts
+  hosts: "{{ target_hosts | default('base_hardening') }}"
+  gather_facts: false
+  become: true
+  vars:
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+
+  tasks:
+    - name: Check SSH connection via ansible user
+      delegate_to: localhost
+      check_mode: false
+      ansible.builtin.command: >
+        ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=5
+            -i /root/.ssh/ansible
+            ansible@{{ ansible_host | default(inventory_hostname) }} echo ok
+      register: check_ansible
+      changed_when: false
+      failed_when: false
+
+    - name: Check SSH connection via flixerious user
+      delegate_to: localhost
+      check_mode: false
+      ansible.builtin.command: >
+        ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=5
+            -i /root/.ssh/homelab
+            flixerious@{{ ansible_host | default(inventory_hostname) }} echo ok
+      register: check_flixerious
+      changed_when: false
+      failed_when: false
+      when: check_ansible.rc != 0
+
+    - name: Check SSH connection via root user
+      delegate_to: localhost
+      check_mode: false
+      ansible.builtin.command: >
+        ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=5
+            -i /root/.ssh/homelab
+            root@{{ ansible_host | default(inventory_hostname) }} echo ok
+      register: check_root
+      changed_when: false
+      failed_when: false
+      when:
+        - check_ansible.rc != 0
+        - check_flixerious.rc | default(1) != 0
+
+    - name: Set connection parameters based on reachability
+      ansible.builtin.set_fact:
+        ansible_user: "{{ bootstrap_user }}"
+        ansible_ssh_private_key_file: "{{ bootstrap_key }}"
+        ansible_become_password: "{{ bootstrap_password }}"
+      vars:
+        via_ansible: "{{ check_ansible.rc == 0 }}"
+        via_flixerious: "{{ check_ansible.rc != 0 and check_flixerious.rc | default(1) == 0 }}"
+        bootstrap_user: >-
+          {{ 'ansible' if via_ansible else ('flixerious' if via_flixerious else 'root') }}
+        bootstrap_key: >-
+          {{ '/root/.ssh/ansible' if via_ansible else '/root/.ssh/homelab' }}
+        bootstrap_password: >-
+          {{ lookup('env', 'FLIXERIOUS_PASSWORD') if via_flixerious
+             else (lookup('env', 'ROOT_PASSWORD')
+             if (check_ansible.rc != 0 and check_root.rc | default(1) == 0) else '') }}
+
+    - name: Fail on unreachable hosts
+      ansible.builtin.fail:
+        msg: "Host {{ inventory_hostname }} is unreachable via ansible, flixerious, or root!"
+      when:
+        - not ansible_check_mode
+        - not (check_ansible.rc == 0 or check_flixerious.rc | default(1) == 0 or check_root.rc | default(1) == 0)
+
+    - name: Skip unreachable hosts in check mode
+      ansible.builtin.meta: end_host
+      when:
+        - ansible_check_mode
+        - not (check_ansible.rc == 0 or check_flixerious.rc | default(1) == 0 or check_root.rc | default(1) == 0)
+
+    - name: Detect OS without python
+      ansible.builtin.raw: cat /etc/os-release
+      register: bootstrap_os_release
+      changed_when: false
+      check_mode: false
+
+    - name: Install python3 on Alpine before gathering facts
+      ansible.builtin.raw: >-
+        command -v python3 >/dev/null 2>&1 || apk add --no-cache python3
+      when: "'Alpine' in (bootstrap_os_release.stdout | default(''))"
+      changed_when: true
+      check_mode: false
+
+    - name: Gather facts using bootstrap user
+      ansible.builtin.setup:
+
+    - name: Ensure admin users
+      ansible.builtin.include_role:
+        name: users

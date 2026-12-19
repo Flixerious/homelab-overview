@@ -1,0 +1,32 @@
+---
+- name: Validate new host readiness
+  hosts: base_hardening
+  gather_facts: true
+  vars:
+    ansible_user: ansible
+
+  tasks:
+    - name: Verify ansible user has passwordless sudo
+      become: true
+      ansible.builtin.raw: echo sudo_ok
+      changed_when: false
+
+    - name: Verify flixerious user exists and has sudo
+      become: true
+      ansible.builtin.raw: su -s /bin/sh flixerious -c "sudo -n true"
+      changed_when: false
+
+    - name: Verify SSH key authentication works for both users
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command: >-
+        ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 -o BatchMode=yes
+        -i {{ item.key }} {{ item.user }}@{{ ansible_host }} "echo ok"
+      loop:
+        - { user: "ansible", key: "/root/.ssh/ansible" }
+        - { user: "flixerious", key: "/root/.ssh/homelab" }
+      changed_when: false
+
+    - name: Report validation result
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} validated and ready"

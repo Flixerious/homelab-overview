@@ -1,0 +1,30 @@
+workflow:
+  rules:
+    - when: always
+
+stages:
+  - deploy
+
+variables:
+  ANSIBLE_CONFIG: "$CI_PROJECT_DIR/ansible/ansible.cfg"
+  ANSIBLE_INVENTORY: "$CI_PROJECT_DIR/ansible/inventory.ini"
+
+default:
+  image: $CI_REGISTRY_IMAGE/ansible_hl:latest
+  before_script:
+    - 'echo "image: $CI_JOB_IMAGE"'
+    - cd ansible
+    - cp "$ANSIBLE_SSH_KEY_PRIV" /root/.ssh/ansible
+    - prepare-ssh-keys /root/.ssh/ansible
+
+upload_lxc_templates:
+  stage: deploy
+  script: ansible-playbook playbooks/proxmox/upload-lxc-templates.yml
+
+install_node_exporter:
+  stage: deploy
+  script: ansible-playbook playbooks/proxmox/install-node-exporter.yml
+
+install_alloy:
+  stage: deploy
+  script: ansible-playbook playbooks/proxmox/install-alloy.yaml

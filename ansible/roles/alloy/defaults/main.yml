@@ -1,0 +1,12 @@
+---
+alloy_version: "1.20.1"
+alloy_download_base: "https://github.com/grafana/alloy/releases/download/v{{ alloy_version }}"
+
+# Имя хостовой группы в метках, задай переменной!
+alloy_node_role: "linux"
+
+loki_endpoint: "http://192.168.20.66:3100"
+prometheus_endpoint: "http://192.168.20.67:9090"
+
+# Дополнительные экспортеры (postgres, snmp, OTLP...).
+alloy_extra_config: ""

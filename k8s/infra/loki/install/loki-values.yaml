@@ -1,0 +1,96 @@
+deploymentMode: Monolithic
+
+loki:
+  auth_enabled: true ### Значение по умолчанию, обращение к tenant "1" прикручено ко всем конфигам.
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+    bucketNames:
+      chunks: chunks
+      ruler: ruler
+      admin: admin
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+  limits_config:
+    retention_period: 15d
+    allow_structured_metadata: true
+    volume_enabled: true
+
+minio:
+  enabled: false
+
+gateway:
+  enabled: false
+
+singleBinary:
+  replicas: 1
+  service:
+    type: LoadBalancer
+    annotations:
+      metallb.universe.tf/address-pool: loki-ip
+  persistence:
+    enabled: true
+    storageClass: nfs-k8s
+    accessModes:
+      - ReadWriteOnce
+    size: 30Gi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 2
+      memory: 4Gi
+
+monitoring:
+  selfMonitoring:
+    enabled: false
+    grafanaAgent:
+      installOperator: false
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+
+# Элементы микро модульной архитектуры
+backend:
+  replicas: 0
+read:
+  replicas: 0
+write:
+  replicas: 0
+ingester:
+  replicas: 0
+querier:
+  replicas: 0
+queryFrontend:
+  replicas: 0
+queryScheduler:
+  replicas: 0
+distributor:
+  replicas: 0
+compactor:
+  replicas: 0
+indexGateway:
+  replicas: 0
+bloomPlanner:
+  replicas: 0
+bloomBuilder:
+  replicas: 0
+bloomGateway:
+  replicas: 0
+test:
+  enabled: false
+lokiCanary:
+  enabled: false

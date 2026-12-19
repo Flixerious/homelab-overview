@@ -1,0 +1,38 @@
+---
+- name: Deploy VyOS configuration
+  hosts: vyos_ar
+  gather_facts: false
+
+  vars:
+    ansible_connection: ansible.netcommon.network_cli
+    ansible_network_os: vyos.vyos.vyos
+    ansible_user: vyos
+    ansible_password: "{{ lookup('env', 'VYOS_PASSWORD') }}"
+    VYOS_PASSWORD_HASH: "{{ lookup('env', 'VYOS_PASSWORD_HASH') }}"
+    PPPOE_USERNAME: "{{ lookup('env', 'PPPOE_USERNAME') }}"
+    PPPOE_PASSWORD: "{{ lookup('env', 'PPPOE_PASSWORD') }}"
+
+  tasks:
+    - name: Assert credentials are provided
+      ansible.builtin.assert:
+        that:
+          - ansible_password | length > 0
+          - VYOS_PASSWORD_HASH | length > 0
+          - PPPOE_USERNAME | length > 0
+          - PPPOE_PASSWORD | length > 0
+        fail_msg: "Не заданы VYOS_PASSWORD / VYOS_PASSWORD_HASH / PPPOE_USERNAME / PPPOE_PASSWORD"
+
+    - name: Remove stale NAT and firewall rules
+      vyos.vyos.vyos_config:
+        lines: "{{ lookup('file', playbook_dir + '/../../../network/vyos/cleanup.set').splitlines() }}"
+        save: false
+      failed_when: false
+
+    - name: Apply configuration
+      vyos.vyos.vyos_config:
+        src: "{{ playbook_dir }}/../../../network/vyos/config.set.j2"
+        backup: true
+        backup_options:
+          dir_path: /tmp/ansible-backups
+        save: true
+      no_log: true

@@ -1,0 +1,76 @@
+---
+- name: Assert OS family is supported
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family in ['Debian', 'RedHat', 'Alpine']
+    fail_msg: >-
+      Семейство {{ ansible_facts.os_family }} не поддержано ролью users.
+      Добавьте vars/{{ ansible_facts.os_family }}.yml.
+
+- name: Load OS-specific variables
+  ansible.builtin.include_vars: "{{ ansible_facts.os_family }}.yml"
+
+- name: Assert password and key variables are defined
+  ansible.builtin.assert:
+    that:
+      - lookup('env', item.password_env) | length > 0
+      - lookup('env', item.key_env) | length > 0
+    fail_msg: "Не заданы {{ item.password_env }} / {{ item.key_env }} для {{ item.name }}"
+  loop: "{{ users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Ensure Alpine community repository is enabled
+  ansible.builtin.raw: >-
+    grep -qE '^[^#].*/community' /etc/apk/repositories ||
+    echo "https://dl-cdn.alpinelinux.org/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/community"
+    >> /etc/apk/repositories
+  when: ansible_facts.os_family == 'Alpine'
+  changed_when: true
+
+- name: Refresh apk index
+  ansible.builtin.raw: apk update
+  when: ansible_facts.os_family == 'Alpine'
+  changed_when: false
+
+- name: Refresh apt cache
+  ansible.builtin.apt:
+    update_cache: true
+  when: ansible_facts.os_family == 'Debian'
+
+- name: Ensure required packages are installed
+  ansible.builtin.package:
+    name: "{{ users_packages }}"
+    state: present
+
+- name: Create or update admin users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: "{{ users_admin_group }}"
+    append: true
+    shell: "{{ users_shell }}"
+    create_home: true
+    password: "{{ lookup('env', item.password_env) | password_hash('sha512') }}"
+    update_password: "{{ 'always' if users_enforce_password else 'on_create' }}"
+  loop: "{{ users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Deploy SSH keys
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ lookup('file', lookup('env', item.key_env)) }}"
+  loop: "{{ users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Configure passwordless sudo
+  ansible.builtin.lineinfile:
+    path: "/etc/sudoers.d/{{ item.name }}"
+    line: "{{ item.name }} ALL=(ALL) NOPASSWD:ALL"
+    create: true
+    mode: "0440"
+    validate: "/usr/sbin/visudo -cf %s"
+  loop: "{{ users }}"
+  loop_control:
+    label: "{{ item.name }}"

@@ -1,0 +1,41 @@
+---
+- name: Download Alloy package for Debian
+  ansible.builtin.get_url:
+    url: "{{ alloy_download_base }}/alloy-{{ alloy_version }}-1.amd64.deb"
+    dest: /tmp/alloy.deb
+    mode: "0644"
+  check_mode: false
+  retries: 1
+  delay: 10
+  when: ansible_facts.os_family == 'Debian'
+
+- name: Install Alloy from .deb
+  ansible.builtin.apt:
+    deb: /tmp/alloy.deb
+    state: present
+  when: ansible_facts.os_family == 'Debian'
+
+- name: Download Alloy package for RedHat
+  ansible.builtin.get_url:
+    url: "{{ alloy_download_base }}/alloy-{{ alloy_version }}-1.amd64.rpm"
+    dest: /tmp/alloy.rpm
+    mode: "0644"
+  check_mode: false
+  retries: 1
+  delay: 10
+  when: ansible_facts.os_family == 'RedHat'
+
+- name: Install Alloy from .rpm
+  ansible.builtin.dnf:
+    name: /tmp/alloy.rpm
+    state: present
+    disable_gpg_check: true
+  when: ansible_facts.os_family == 'RedHat'
+
+- name: Clean up downloaded packages
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /tmp/alloy.deb
+    - /tmp/alloy.rpm

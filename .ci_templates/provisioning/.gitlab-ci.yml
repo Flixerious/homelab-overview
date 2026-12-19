@@ -1,0 +1,45 @@
+workflow:
+  rules:
+    - when: always
+
+stages:
+  - lint
+  - test
+  - deploy
+
+variables:
+  TOFU_ROOT_DIR: "opentofu"
+  TF_VARS_FILE: "environments/main.tfvars"
+
+default:
+  image: $CI_REGISTRY_IMAGE/tofu_hl:latest
+  before_script:
+    - 'echo "image: $CI_JOB_IMAGE"'
+    - export AWS_ACCESS_KEY_ID="$GARAGE_TOFU_ACCESS_KEY"
+    - export AWS_SECRET_ACCESS_KEY="$GARAGE_TOFU_SECRET_KEY"
+    - export TF_VAR_root_password="$ROOT_PASSWORD"
+    - export TF_VAR_ssh_key="$(cat "$HOMELAB_SSH_KEY_PUBL")"
+    - cd ${TOFU_ROOT_DIR}
+    - tofu init
+
+validate_config:
+  stage: lint
+  script:
+    - tofu validate
+
+plan:
+  stage: test
+  script:
+    - tofu plan -var-file=${TF_VARS_FILE} -out=tfplan_${CI_PIPELINE_ID}
+  artifacts:
+    paths:
+      - "${TOFU_ROOT_DIR}/tfplan_*"
+    expire_in: 1 week
+
+apply:
+  stage: deploy
+  script:
+    - tofu apply -input=false tfplan_${CI_PIPELINE_ID}
+  dependencies:
+    - plan
+  when: manual

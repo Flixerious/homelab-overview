@@ -1,0 +1,20 @@
+---
+- name: Deploy GitLab configuration
+  hosts: gitlab-host
+  become: true
+
+  tasks:
+    - name: Deploy gitlab.rb
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../gitlab/gitlab.rb.j2"
+        dest: /etc/gitlab/gitlab.rb
+        owner: root
+        group: root
+        mode: "0600"
+        backup: true
+      notify: Reconfigure GitLab
+
+  handlers:
+    - name: Reconfigure GitLab
+      ansible.builtin.command: gitlab-ctl reconfigure
+      changed_when: true

@@ -1,0 +1,70 @@
+ports:
+  web-internal:
+    port: 8010
+    expose:
+      default: true
+    exposedPort: 8010
+
+  web-external:
+    port: 8020
+    expose:
+      default: true
+    exposedPort: 8020
+
+  dashboard:
+    port: 8888
+    expose:
+      default: true
+    exposedPort: 80
+
+  metrics:
+    port: 9100
+    expose:
+      default: true
+
+  web: null
+  websecure: null
+
+api:
+  dashboard: true
+  insecure: true
+
+ingressRoute:
+  dashboard:
+    enabled: true
+    entryPoints:
+      - dashboard
+
+service:
+  type: LoadBalancer
+  annotations:
+    metallb.universe.tf/address-pool: ingress-ip
+  spec:
+    externalTrafficPolicy: Cluster
+
+deployment:
+  replicas: 1
+
+additionalArguments:
+  - "--log.level=INFO"
+  - "--accesslog=true"
+
+providers:
+  kubernetesGateway:
+    enabled: false
+  kubernetesIngress:
+    enabled: true
+  kubernetesCRD:
+    allowCrossNamespace: true
+    namespaces: []
+
+metrics:
+  prometheus:
+    enabled: true
+    entryPoint: metrics
+    addRoutersLabels: true
+    addServicesLabels: true
+    serviceMonitor:
+      enabled: true
+      additionalLabels:
+        release: kube-prometheus-stack

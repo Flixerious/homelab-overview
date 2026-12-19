@@ -1,0 +1,29 @@
+### Положить по пути /etc/garage.toml на хостах
+
+metadata_dir = "/opt/garage/meta"
+data_dir = "/opt/garage/data"
+db_engine = "sqlite"
+
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "{{ ansible_default_ipv4.address }}:3901"
+rpc_secret = "{{ GARAGE_RPC_SECRET }}"
+
+
+
+[s3_api]
+s3_region = "homelab"
+api_bind_addr = "[::]:3900"
+root_domain = ".s3.flixerious.ru"
+
+[s3_web]
+bind_addr = "[::]:3902"
+root_domain = ".garage.flixerious.ru"
+index = "index.html"
+
+
+[admin]
+api_bind_addr = "[::]:3903"
+admin_token = "{{ GARAGE_ADMIN_TOKEN }}"
+metrics_token = "{{ GARAGE_METRICS_TOKEN }}"

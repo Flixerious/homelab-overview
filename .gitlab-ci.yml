@@ -1,0 +1,211 @@
+stages:
+  - pre-build
+  - check
+  - trigger
+
+trigger_quality_image_pipeline:
+  stage: pre-build
+  trigger:
+    include: .ci_templates/quality-image/.gitlab-ci.yml
+    strategy: depend
+  rules:
+    - changes:
+        - docker_images/quality/**/*
+
+trigger_quality_pipeline:
+  stage: check
+  trigger:
+    include: .ci_templates/quality/.gitlab-ci.yml
+    strategy: depend
+  rules:
+    - when: always
+
+trigger_ansible_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/ansible/.gitlab-ci.yml
+    strategy: depend
+  rules:
+    - changes:
+        - docker_images/ansible/**/*
+    - when: manual
+
+trigger_opentofu_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/opentofu/.gitlab-ci.yml
+    strategy: depend
+  rules:
+    - changes:
+        - docker_images/opentofu/**/*
+
+trigger_pve_preparing_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/proxmox/.gitlab-ci.yml
+    strategy: depend
+  rules:
+    - when: manual
+
+trigger_base_infra:
+  stage: trigger
+  trigger:
+    include: .ci_templates/provisioning/.gitlab-ci.yml
+    forward:
+      yaml_variables: true
+  rules:
+    - changes:
+        - opentofu/01-base-infra/**/*
+    - when: manual
+  variables:
+    TOFU_ROOT_DIR: "opentofu/01-base-infra"
+    TF_VARS_FILE: "../environments/base.tfvars"
+
+trigger_k8s_cluster:
+  stage: trigger
+  trigger:
+    include: .ci_templates/provisioning/.gitlab-ci.yml
+    forward:
+      yaml_variables: true
+  rules:
+    - changes:
+        - opentofu/02-k8s-cluster/**/*
+        - opentofu/modules/proxmox_k8s/**/*
+    - when: manual
+  variables:
+    TOFU_ROOT_DIR: "opentofu/02-k8s-cluster"
+    TF_VARS_FILE: "../environments/k8s.tfvars"
+
+trigger_base_users_and_settings:
+  stage: trigger
+  trigger:
+    include: .ci_templates/common/.gitlab-ci.yml
+  rules:
+    - changes:
+        - ansible/inventory.ini
+        - ansible/playbooks/common/create-admin-users.yml
+        - ansible/playbooks/common/validate-admin-users.yml
+        - ansible/playbooks/common/deploy-alloy.yml
+        - ansible/roles/users/**/*
+        - ansible/roles/alloy/**/*
+        - .ci_templates/common/.gitlab-ci.yml
+    - when: manual
+
+trigger_ntfy_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/ntfy/.gitlab-ci.yml
+  rules:
+    - changes:
+        - ntfy/**/*
+        - ansible/playbooks/ntfy/**/*
+        - .ci_templates/ntfy/**/*
+    - when: manual
+
+trigger_pihole_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/pihole/.gitlab-ci.yml
+  rules:
+    - changes:
+        - pihole/**/*
+        - ansible/playbooks/pihole/**/*
+        - .ci_templates/pihole/**/*
+    - when: manual
+
+trigger_gitlab_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/gitlab/.gitlab-ci.yml
+  rules:
+    - changes:
+        - gitlab/**/*
+        - ansible/playbooks/gitlab/**/*
+        - .ci_templates/gitlab/**/*
+    - when: manual
+
+trigger_gitlab_runner_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/gitlab-runner/.gitlab-ci.yml
+  rules:
+    - changes:
+        - gitlab-runner/**/*
+        - ansible/playbooks/gitlab-runner/**/*
+        - .ci_templates/gitlab-runner/**/*
+    - when: manual
+
+trigger_postgres_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/postgres/.gitlab-ci.yml
+  rules:
+    - changes:
+        - ansible/playbooks/postgres/**/*
+        - ansible/roles/postgres/**/*
+        - postgres/**/*
+        - .ci_templates/postgres/**/*
+    - when: manual
+
+trigger_nginx_pipeline_local:
+  stage: trigger
+  variables:
+    NGINX_TARGET: "local-proxy"
+  trigger:
+    include: .ci_templates/nginx/.gitlab-ci.yml
+    forward:
+      yaml_variables: true
+  rules:
+    - changes:
+        - local-proxy/**/*
+
+trigger_nginx_pipeline_edge:
+  stage: trigger
+  variables:
+    NGINX_TARGET: "edge-proxy"
+  trigger:
+    include: .ci_templates/nginx/.gitlab-ci.yml
+    forward:
+      yaml_variables: true
+  rules:
+    - changes:
+        - edge-proxy/**/*
+
+trigger_nextexplorer_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/nextexplorer/.gitlab-ci.yml
+  rules:
+    - changes:
+        - nextexplorer/**/*
+        - .ci_templates/nextexplorer/.gitlab-ci.yml
+
+trigger_garage_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/garage/.gitlab-ci.yml
+  rules:
+    - changes:
+        - garage/**/*
+        - .ci_templates/garage/.gitlab-ci.yml
+        - ansible/inventory.ini
+        - ansible/playbooks/garage/*
+      when: manual
+
+trigger_obsidian_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/obsidian/.gitlab-ci.yml
+  rules:
+    - changes:
+        - obsidian/**/*
+        - .ci_templates/obsidian/.gitlab-ci.yml
+    - when: manual
+
+trigger_mirroring_pipeline:
+  stage: trigger
+  trigger:
+    include: .ci_templates/mirror/.gitlab-ci.yml
+    strategy: depend
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "merge_request_event"'

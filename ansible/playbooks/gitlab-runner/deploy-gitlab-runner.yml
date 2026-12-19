@@ -1,0 +1,41 @@
+---
+- name: Deploy GitLab Runner configuration
+  hosts: gitlab-runner
+  become: true
+  vars:
+    gitlab_runner_auth_token: "{{ lookup('env', 'RUNNER_AUTH_TOKEN') }}"
+
+  tasks:
+    - name: Assert runner auth token is provided
+      ansible.builtin.assert:
+        that:
+          - gitlab_runner_auth_token | length > 0
+        fail_msg: "Не задан RUNNER_AUTH_TOKEN"
+
+    - name: Ensure gitlab-runner package is installed
+      ansible.builtin.dnf:
+        name: gitlab-runner
+        state: present
+
+    - name: Deploy config.toml
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../gitlab-runner/config.toml.j2"
+        dest: /etc/gitlab-runner/config.toml
+        owner: root
+        group: root
+        mode: "0600"
+        backup: true
+      no_log: true
+      notify: Restart gitlab-runner
+
+    - name: Enable and start gitlab-runner
+      ansible.builtin.service:
+        name: gitlab-runner
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Restart gitlab-runner
+      ansible.builtin.service:
+        name: gitlab-runner
+        state: restarted

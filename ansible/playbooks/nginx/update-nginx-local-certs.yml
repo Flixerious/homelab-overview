@@ -1,0 +1,34 @@
+---
+- name: Update local CA files
+  hosts: local-proxy
+  become: true
+
+  tasks:
+    - name: Ensure ssl dir is created
+      ansible.builtin.file:
+        path: /etc/nginx/ssl
+        state: directory
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Copy local cert
+      ansible.builtin.copy:
+        src: "{{ lookup('env', 'HOMELAB_SERVER_ROOT_CA_CERT') }}"
+        dest: /etc/nginx/ssl/homelab_wildcard.cert
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Copy local key
+      ansible.builtin.copy:
+        src: "{{ lookup('env', 'HOMELAB_SERVER_ROOT_CA_KEY') }}"
+        dest: /etc/nginx/ssl/homelab_wildcard.key
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Reload nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded

@@ -1,0 +1,21 @@
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: vyos
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  jobName: vyos
+  staticConfigs:
+    - targets:
+        - "10.0.0.1:9100"
+      labels:
+        instance: vyos
+        cluster: homelab
+        type: router
+        role: edge
+        env: homelab
+  metricsPath: /metrics
+  scrapeInterval: 30s
+  scrapeTimeout: 10s

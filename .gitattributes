@@ -1,0 +1,4 @@
+secrets/** export-ignore
+garage/binary/** export-ignore
+docker_images/opentofu/package/** export-ignore
+docker_images/opentofu/providers/** export-ignore

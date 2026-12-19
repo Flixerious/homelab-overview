@@ -1,0 +1,6 @@
+[codespell]
+skip = ./.git/*,./secrets/*,./garage/binary/*,./docker_images/opentofu/package/*,./docker_images/opentofu/providers/*,*.deb,*.zip,*.tar.gz,*.tgz, README.md
+
+# ignore-words-list =
+
+check-filenames = true

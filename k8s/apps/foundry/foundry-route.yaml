@@ -1,0 +1,13 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: foundry-route
+spec:
+  entryPoints:
+    - web-external
+  routes:
+    - match: Host(`dnd.flixerious.ru`)
+      kind: Rule
+      services:
+        - name: foundry-service
+          port: 30000

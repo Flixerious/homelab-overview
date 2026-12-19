@@ -1,0 +1,118 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: homelab.hosts
+      rules:
+        - alert: HostDown
+          expr: up{job="integrations/unix"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Хост {{ $labels.instance }} недоступен"
+            description: "Alloy не может скрейпить {{ $labels.instance }} более 5 минут."
+
+        - alert: HostDiskLow
+          expr: >-
+            node_filesystem_avail_bytes{job="integrations/unix", fstype!~"tmpfs|overlay|squashfs|ramfs"}
+            / node_filesystem_size_bytes{job="integrations/unix", fstype!~"tmpfs|overlay|squashfs|ramfs"} < 0.15
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Мало места на {{ $labels.instance }}: {{ $labels.mountpoint }}"
+            description: "Свободно менее 15% на {{ $labels.mountpoint }}."
+
+        - alert: HostMemoryLow
+          expr: >-
+            node_memory_MemAvailable_bytes{job="integrations/unix"}
+            / node_memory_MemTotal_bytes{job="integrations/unix"} < 0.10
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Мало свободной памяти на {{ $labels.instance }}"
+            description: "Доступно менее 10% RAM."
+
+    - name: homelab.services
+      rules:
+        - alert: ServiceDown
+          expr: >-
+            up{job=~"postgres|garage|gitlab-exporter|gitlab-puma|gitlab-gitaly|gitlab-postgres|gitlab-runner|pihole|opnsense"}
+            == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Сервис {{ $labels.job }} недоступен"
+            description: "Экспортер {{ $labels.job }} на {{ $labels.instance }} не отвечает."
+
+        - alert: PostgresDown
+          expr: pg_up == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "PostgreSQL недоступен ({{ $labels.job }})"
+            description: "postgres_exporter не может подключиться к БД."
+
+        - alert: GarageClusterUnhealthy
+          expr: cluster_healthy == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Кластер Garage нездоров"
+            description: "Не все узлы Garage подключены."
+
+        - alert: GarageDiskLow
+          expr: garage_local_disk_avail / garage_local_disk_total < 0.15
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Garage: мало места на {{ $labels.instance }}"
+            description: "Свободно менее 15% диска."
+
+        - alert: GarageResyncErrors
+          expr: block_resync_errored_blocks > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Garage: ошибки ресинка блоков"
+            description: "Есть блоки, которые не удалось синхронизировать."
+
+        - alert: PiHoleBlockingDisabled
+          expr: pihole_status == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pi-hole: блокировка выключена"
+            description: "DNS-фильтрация отключена более 10 минут."
+
+    - name: homelab.prometheus
+      rules:
+        - alert: PrometheusCompactionFailures
+          expr: increase(prometheus_tsdb_compactions_failed_total[30m]) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Prometheus: ошибки компакции TSDB"
+            description: "За последние 30 минут компакция завершилась ошибкой."
+
+        - alert: PrometheusWALCorruption
+          expr: increase(prometheus_tsdb_wal_corruptions_total[30m]) > 0
+          labels:
+            severity: critical
+          annotations:
+            summary: "Prometheus: повреждение WAL"
+            description: "Обнаружены повреждения WAL (см. NFS-риск)."

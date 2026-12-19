@@ -1,0 +1,80 @@
+workflow:
+  rules:
+    - when: always
+
+stages:
+  - lint
+
+.default_lint:
+  stage: lint
+  image: $CI_REGISTRY_IMAGE/quality_hl:latest
+  variables:
+    GIT_DEPTH: "1"
+  before_script:
+    - 'echo "image: $CI_JOB_IMAGE"'
+
+yamllint:
+  extends: .default_lint
+  script:
+    - yamllint --strict -f colored .
+
+ansible-lint:
+  extends: .default_lint
+  variables:
+    ANSIBLE_CONFIG: "$CI_PROJECT_DIR/ansible/ansible.cfg"
+  before_script:
+    - 'echo "image: $CI_JOB_IMAGE"'
+    - ansible-galaxy collection install -r docker_images/quality/requirements.yml
+  script:
+    - ansible-lint --strict --nocolor ansible/playbooks/
+
+tofu-fmt:
+  extends: .default_lint
+  script:
+    - tofu fmt -check -recursive opentofu/
+
+tflint:
+  extends: .default_lint
+  script:
+    - tflint --recursive --config "$CI_PROJECT_DIR/.tflint.hcl" --no-color
+
+kubeconform:
+  extends: .default_lint
+  ## Кэш для схем, чтобы могло работать без сети
+  retry: 1
+  cache:
+    key: kubeconform-schemas
+    paths:
+      - .cache/kubeconform
+  script:
+    - |
+      mkdir -p .cache/kubeconform
+      files=$(grep -rlE '^kind:' --include='*.yaml' --include='*.yml' k8s/ | sort)
+      crd='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main'
+      schema="$crd/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+      kubeconform -strict -summary -ignore-missing-schemas \
+        -schema-location default \
+        -schema-location "$schema" \
+        -cache .cache/kubeconform \
+        $files
+### Регулярка исключает helm-values файлы.
+
+kube-linter:
+  extends: .default_lint
+  script:
+    - kube-linter lint --config .kube-linter.yaml k8s/
+
+gitleaks:
+  extends: .default_lint
+  script:
+    - gitleaks dir . --config .gitleaks.toml --redact --no-banner -v
+
+hadolint:
+  extends: .default_lint
+  script:
+    - find docker_images -type f -name 'Dockerfile*' -exec hadolint --config .hadolint.yaml {} +
+
+codespell:
+  extends: .default_lint
+  script:
+    - codespell

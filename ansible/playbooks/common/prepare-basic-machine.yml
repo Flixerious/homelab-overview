@@ -1,0 +1,54 @@
+---
+- name: Prepare machine image to be template
+  hosts: templates
+  become: true
+
+  tasks:
+    - name: Install basic packages
+      ansible.builtin.apt:
+        update_cache: true
+        name: "{{ item }}"
+        state: present
+        clean: true
+      loop:
+        - curl
+        - wget
+        - tar
+        - gzip
+        - unzip
+        - ca-certificates
+        - apt-transport-https
+        - gnupg
+        - software-properties-common
+        - iproute2
+        - net-tools
+        - dnsutils
+        - tcpdump
+        - socat
+        - qemu-guest-agent
+        - htop
+        - btop
+        - vim
+        - nvim
+        - micro
+        - lsblk
+        - lvm2
+
+    - name: Enable and start qemu-guest-agent
+      ansible.builtin.systemd:
+        name: qemu-guest-agent
+        enabled: true
+        state: started
+
+    - name: Clean apt cache and logs
+      ansible.builtin.shell: |
+        apt-get clean
+        apt-get autoremove -y
+        rm -rf /var/log/*
+        rm -rf /tmp/*
+        rm -rf /var/tmp/*
+        truncate -s 0 /etc/machine-id
+        rm -f /var/lib/dbus/machine-id
+        ln -s /etc/machine-id /var/lib/dbus/machine-id
+      changed_when: false
+      # noqa: command-instead-of-module

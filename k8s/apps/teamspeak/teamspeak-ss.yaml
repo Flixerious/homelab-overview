@@ -1,0 +1,77 @@
+## Явно latest, приложение в бете, нормально не работет без последней версии
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: teamspeak
+  annotations:
+    ignore-check.kube-linter.io/latest-tag: >-
+      приложение в бете: без последней версии не работает
+    ignore-check.kube-linter.io/no-read-only-root-fs: >-
+      сервер пишет данные в собственный root fs
+spec:
+  selector:
+    matchLabels:
+      app: teamspeak
+  serviceName: teamspeak-headless
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: teamspeak
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 9987
+        runAsGroup: 9987
+        fsGroup: 9987
+      containers:
+        - name: teamspeak-server
+          image: teamspeaksystems/teamspeak6-server:latest
+          ports:
+            - containerPort: 9987
+              name: voice
+              protocol: UDP
+
+            - containerPort: 30033
+              name: filetransfer
+              protocol: TCP
+
+            - containerPort: 9187
+              name: metrics
+              protocol: TCP
+
+          envFrom:
+            - configMapRef:
+                name: teamspeak-env
+
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "1000m"
+
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: 9187
+            initialDelaySeconds: 5
+
+          readinessProbe:
+            tcpSocket:
+              port: 30033
+
+          volumeMounts:
+            - name: teamspeak-data
+              mountPath: /var/tsserver
+
+  volumeClaimTemplates:
+    - metadata:
+        name: teamspeak-data
+      spec:
+        storageClassName: nfs-k8s
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi

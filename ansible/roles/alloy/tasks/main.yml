@@ -1,0 +1,32 @@
+---
+- name: Install Alloy on Debian/RedHat
+  ansible.builtin.include_tasks: install_on_basic.yml
+  when: ansible_facts.os_family in ['Debian', 'RedHat']
+
+- name: Skip Alpine hosts
+  ansible.builtin.meta: end_host
+  when: ansible_facts.os_family == 'Alpine'
+
+- name: Ensure alloy config directory exists
+  ansible.builtin.file:
+    path: /etc/alloy
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy Alloy River configuration
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: /etc/alloy/config.alloy
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart alloy
+
+- name: Enable and start Alloy
+  ansible.builtin.service:
+    name: alloy
+    enabled: true
+    state: started
+  when: not ansible_check_mode

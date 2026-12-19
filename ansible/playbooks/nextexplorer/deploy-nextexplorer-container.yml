@@ -1,0 +1,57 @@
+---
+- name: Deploy nextexplorer container
+  hosts: nextexplorer
+  become: true
+  gather_facts: false
+
+  vars:
+    NEXTEXPLORER_ADMIN_LOG: "{{ lookup ('env', 'NEXTEXPLORER_ADMIN_LOG') }}"
+    NEXTEXPLORER_ADMIN_PASS: "{{ lookup ('env', 'NEXTEXPLORER_ADMIN_PASS') }}"
+    NEXTEXPLORER_SESSION_KEY: "{{ lookup ('env', 'NEXTEXPLORER_SESSION_KEY') }}"
+
+  tasks:
+    - name: Ensure docker is installed
+      ansible.builtin.command: docker -v
+      register: docker_check
+      failed_when: false
+      changed_when: false
+
+    - name: Download Docker install script
+      ansible.builtin.get_url:
+        url: https://get.docker.com
+        dest: /tmp/get-docker.sh
+        mode: "0755"
+      when: docker_check.rc != 0
+
+    - name: Install Docker if missing
+      ansible.builtin.command:
+        cmd: /tmp/get-docker.sh
+        creates: /usr/bin/docker
+      when: docker_check.rc != 0
+
+    - name: Ensure dir tree is available
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: flixerious
+        group: flixerious
+        mode: "0755"
+      loop:
+        - /opt/nextcloud
+        - /opt/nextcloud/data
+
+    - name: Copy compose template
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../nextexplorer/docker-compose.yml.j2"
+        dest: /opt/nextcloud/docker-compose.yml
+        owner: flixerious
+        group: flixerious
+        mode: "0600"
+        force: true
+
+    - name: Start compose
+      community.docker.docker_compose_v2:
+        project_src: /opt/nextcloud/
+        state: present
+        pull: always
+        recreate: always

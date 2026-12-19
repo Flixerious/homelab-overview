@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: foundryvtt
+  labels:
+    app: foundryvtt
+    version: 14.364.0
+  annotations:
+    ignore-check.kube-linter.io/no-read-only-root-fs: >-
+      foundry пишет данные и кэш в собственный root fs
+    ignore-check.kube-linter.io/run-as-non-root: >-
+      init-контейнер работает от root
+spec:
+  selector:
+    matchLabels:
+      app: foundryvtt
+      version: 14.364.0
+  serviceName: foundry-headless-service
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: foundryvtt
+        version: 14.364.0
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      initContainers:
+        - name: package-downloader
+          image: alpine:3.19
+          securityContext:
+            runAsNonRoot: false
+            runAsUser: 0
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              echo "Checking if installer already exists in cache..."
+              if [ -f /data/container_cache/foundryvtt-14.364.zip ]; then
+                echo "Installer found in cache, skipping download."
+              else
+                echo "Downloading installer from Garage via curl..."
+                wget -q --user="$garage_access_key" --password="$garage_secret_key" \
+                -O /data/container_cache/FoundryVTT-14.364.zip \
+                "$garage_endpoint/foundry/FoundryVTT-14.364.zip"
+                if [ $? -eq 0 ]; then
+                  echo "Download successful. Renaming to lowercase..."
+                  mv /data/container_cache/FoundryVTT-14.364.zip /data/container_cache/foundryvtt-14.364.zip
+                  chmod 644 /data/container_cache/foundryvtt-14.364.zip
+                  echo "Done!"
+                else
+                  echo "ERROR: Failed to download from Garage!"
+                  exit 1
+                fi
+              fi
+          volumeMounts:
+            - mountPath: /data
+              name: foundry-data
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          envFrom:
+            - secretRef:
+                name: s3-foundry-credentials
+      containers:
+        - name: foundryvtt
+          image: felddy/foundryvtt:14.364.0
+          ports:
+            - containerPort: 30000
+              name: access
+              protocol: TCP
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "200m"
+            limits:
+              memory: "4Gi"
+              cpu: "1000m"
+          livenessProbe:
+            tcpSocket:
+              port: 30000
+            initialDelaySeconds: 30
+          readinessProbe:
+            tcpSocket:
+              port: 30000
+            initialDelaySeconds: 10
+          envFrom:
+            - secretRef:
+                name: foundry-secret
+
+          volumeMounts:
+            - name: foundry-data
+              mountPath: /data
+
+  volumeClaimTemplates:
+    - metadata:
+        name: foundry-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: nfs-k8s
+        resources:
+          requests:
+            storage: 20Gi

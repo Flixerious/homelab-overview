@@ -1,0 +1,67 @@
+---
+- name: Deploy pihole exporter
+  hosts: pi-hole
+  become: true
+
+  vars:
+    PIHOLE_EXPORTER_VERSION: "1.3.0"
+    PIHOLE_PASSWORD: "{{ lookup('env', 'PIHOLE_PASSWORD') }}"
+    PIHOLE_EXPORTER_URL: >-
+      {{ 'https://github.com/eko/pihole-exporter/releases/download/v'
+      ~ PIHOLE_EXPORTER_VERSION ~ '/pihole_exporter-linux-amd64' }}
+
+  tasks:
+    - name: Assert Pi-hole password is provided
+      ansible.builtin.assert:
+        that:
+          - PIHOLE_PASSWORD | length > 0
+        fail_msg: "Не задан PIHOLE_PASSWORD"
+
+    - name: Download pihole exporter
+      ansible.builtin.get_url:
+        url: "{{ PIHOLE_EXPORTER_URL }}"
+        dest: "/usr/local/bin/pihole_exporter-{{ PIHOLE_EXPORTER_VERSION }}"
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart pihole exporter
+
+    - name: Point pihole exporter to the current version
+      ansible.builtin.file:
+        src: "/usr/local/bin/pihole_exporter-{{ PIHOLE_EXPORTER_VERSION }}"
+        dest: /usr/local/bin/pihole_exporter
+        state: link
+        force: true
+      notify: Restart pihole exporter
+
+    - name: Deploy the config
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../pihole/pihole-exporter.env.j2"
+        dest: /etc/default/pihole-exporter
+        owner: root
+        group: root
+        mode: "0600"
+        force: true
+      no_log: true
+      notify: Restart pihole exporter
+
+    - name: Create systemd pihole exporter service
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../pihole/pihole-exporter.service.j2"
+        dest: /etc/systemd/system/pihole-exporter.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart pihole exporter
+
+    - name: Enable and start pihole exporter
+      ansible.builtin.service:
+        name: pihole-exporter
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Restart pihole exporter
+      ansible.builtin.service:
+        name: pihole-exporter
+        state: restarted

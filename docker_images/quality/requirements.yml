@@ -1,0 +1,16 @@
+---
+collections:
+  - name: ansible.posix
+    version: "2.1.0"
+
+  - name: amazon.aws
+    version: "10.1.2"
+
+  - name: community.docker
+    version: "4.8.5"
+
+  - name: vyos.vyos
+    version: "6.0.0"
+
+  - name: cisco.ios
+    version: "11.1.1"

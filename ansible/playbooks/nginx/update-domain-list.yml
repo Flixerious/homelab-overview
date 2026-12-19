@@ -1,0 +1,86 @@
+---
+- name: Update available domains on edge proxy with certbot
+  hosts: edge-proxy
+  become: true
+
+  tasks:
+    - name: Deploy OpenSSL config for certbot
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../edge-proxy/openssl-x25519.cnf"
+        dest: /etc/ssl/openssl-x25519.cnf
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Get list of domains
+      ansible.builtin.find:
+        paths:
+          - /etc/nginx/sites-available
+      register: list_of_domains
+
+    - name: Check if live cert is a self-signed placeholder
+      ansible.builtin.stat:
+        path: /etc/letsencrypt/live/flixerious.ru/fullchain.pem
+      register: live_cert_stat
+
+    - name: Prepare file structure for certbot if stub cert exists
+      when:
+        - live_cert_stat.stat.exists
+        - live_cert_stat.stat.isreg
+      block:
+        - name: Ensure archive directory exists
+          ansible.builtin.file:
+            path: /etc/letsencrypt/archive/flixerious.ru
+            state: directory
+            mode: "0755"
+
+        - name: Move stub cert files to archive
+          ansible.builtin.command:
+            cmd: >
+              mv /etc/letsencrypt/live/flixerious.ru/{{ item.src }}
+                 /etc/letsencrypt/archive/flixerious.ru/{{ item.dst }}
+          args:
+            creates: "/etc/letsencrypt/archive/flixerious.ru/{{ item.dst }}"
+          loop:
+            - { src: "fullchain.pem", dst: "fullchain1.pem" }
+            - { src: "privkey.pem", dst: "privkey1.pem" }
+
+        - name: Create initial symlinks in live directory
+          ansible.builtin.file:
+            src: "/etc/letsencrypt/archive/flixerious.ru/{{ item.dst }}"
+            dest: "/etc/letsencrypt/live/flixerious.ru/{{ item.src }}"
+            state: link
+            force: true
+          loop:
+            - { src: "fullchain.pem", dst: "fullchain1.pem" }
+            - { src: "privkey.pem", dst: "privkey1.pem" }
+
+    - name: Update certbot
+      ansible.builtin.shell:
+        cmd: >
+          certbot certonly --webroot
+          -w /var/www/_letsencrypt
+          {% for domain in list_of_domains.files if domain.path | basename != 'default' %}
+          -d {{ domain.path | basename }}
+          {% endfor %}
+          --cert-name flixerious.ru
+          --email dbyvalin@outlook.com
+          --agree-tos
+          --no-eff-email
+          --non-interactive
+          --expand
+      environment:
+        OPENSSL_CONF: /etc/ssl/openssl-x25519.cnf
+      register: certbot_result
+      changed_when: "'Successfully received certificate' in certbot_result.stdout"
+      failed_when: certbot_result.rc != 0 and 'Certificate not yet due for renewal' not in certbot_result.stdout
+
+    - name: Check nginx config
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+
+    - name: Reload nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: restarted

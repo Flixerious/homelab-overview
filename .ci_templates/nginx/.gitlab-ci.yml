@@ -1,0 +1,71 @@
+workflow:
+  rules:
+    - when: always
+
+stages:
+  - test
+  - deploy
+
+variables:
+  ANSIBLE_CONFIG: "$CI_PROJECT_DIR/ansible/ansible.cfg"
+  ANSIBLE_INVENTORY: "$CI_PROJECT_DIR/ansible/inventory.ini"
+
+default:
+  image: $CI_REGISTRY_IMAGE/ansible_hl:latest
+  before_script:
+    - 'echo "image: $CI_JOB_IMAGE"'
+    - cd ansible
+    - cp "$ANSIBLE_SSH_KEY_PRIV" /root/.ssh/ansible
+    - prepare-ssh-keys /root/.ssh/ansible
+
+update_config_dry_run:
+  stage: test
+  script: ansible-playbook playbooks/nginx/deploy-nginx-config.yml -l "$NGINX_TARGET" --check --diff
+
+update_local_certs_dry_run:
+  stage: test
+  script: ansible-playbook playbooks/nginx/update-nginx-local-certs.yml --check --diff
+  rules:
+    - if: '$NGINX_TARGET == "local-proxy"'
+      when: manual
+    - when: never
+
+deploy_new_instance_dry_run:
+  stage: test
+  script: ansible-playbook playbooks/nginx/deploy-new-nginx-instance.yml -l "$NGINX_TARGET" --check --diff
+  when: manual
+
+update_certbot_certs_dry_run:
+  stage: test
+  script: ansible-playbook playbooks/nginx/update-domain-list.yml --check --diff
+  rules:
+    - if: '$NGINX_TARGET == "edge-proxy"'
+      when: manual
+    - when: never
+
+update_config:
+  stage: deploy
+  script: ansible-playbook playbooks/nginx/deploy-nginx-config.yml -l "$NGINX_TARGET"
+  needs:
+    - update_config_dry_run
+
+update_local_certs:
+  stage: deploy
+  script: ansible-playbook playbooks/nginx/update-nginx-local-certs.yml
+  rules:
+    - if: '$NGINX_TARGET == "local-proxy"'
+      when: manual
+    - when: never
+
+deploy_new_instance:
+  stage: deploy
+  script: ansible-playbook playbooks/nginx/deploy-new-nginx-instance.yml -l "$NGINX_TARGET"
+  when: manual
+
+update_certbot_certs:
+  stage: deploy
+  script: ansible-playbook playbooks/nginx/update-domain-list.yml
+  rules:
+    - if: '$NGINX_TARGET == "edge-proxy"'
+      when: manual
+    - when: never

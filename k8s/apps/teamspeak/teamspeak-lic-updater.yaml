@@ -1,0 +1,50 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: teamspeak-updater
+  namespace: teamspeak
+spec:
+  schedule: "0 0 1 * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: teamspeak-updater-sa
+          restartPolicy: OnFailure
+          securityContext:
+            ## Образ почему-то собран под root
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+          containers:
+            - name: kubectl
+              image: registry.k8s.io/kubectl:v1.36.4
+              command:
+                - "kubectl"
+                - "rollout"
+                - "restart"
+                - "statefulset/teamspeak"
+                - "-n"
+                - "teamspeak"
+              env:
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 100m
+                  memory: 128Mi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}

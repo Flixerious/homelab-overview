@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: teamspeak-updater-sa
+  namespace: teamspeak
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: teamspeak-restart-role
+  namespace: teamspeak
+rules:
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: teamspeak-restart-binding
+  namespace: teamspeak
+subjects:
+  - kind: ServiceAccount
+    name: teamspeak-updater-sa
+    namespace: teamspeak
+roleRef:
+  kind: Role
+  name: teamspeak-restart-role
+  apiGroup: rbac.authorization.k8s.io

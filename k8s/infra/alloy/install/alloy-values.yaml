@@ -1,0 +1,48 @@
+crds:
+  create: true
+
+controller:
+  type: daemonset
+
+  volumes:
+    extra:
+      - name: alloy-data
+        hostPath:
+          path: /var/lib/alloy
+          type: DirectoryOrCreate
+
+alloy:
+  storagePath: /var/lib/alloy
+
+  mounts:
+    varlog: true
+    dockercontainers: false
+
+    extra:
+      - name: alloy-data
+        mountPath: /var/lib/alloy
+
+  configMap:
+    create: false
+    name: grafana-alloy
+    key: config.alloy
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+rbac:
+  create: true
+
+serviceAccount:
+  create: true
+
+serviceMonitor:
+  enabled: true
+  additionalLabels:
+    release: kube-prometheus-stack
+  interval: "30s"

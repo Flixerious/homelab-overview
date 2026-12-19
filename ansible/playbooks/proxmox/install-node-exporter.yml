@@ -1,0 +1,80 @@
+---
+- name: Install and configure Node Exporter on Proxmox hosts
+  hosts: pve
+  become: true
+  vars:
+    ne_version: "1.8.2"
+    ne_arch: "linux-amd64"
+    ne_user: "node_exporter"
+    ne_group: "node_exporter"
+
+  tasks:
+    - name: Create system group for node_exporter
+      ansible.builtin.group:
+        name: "{{ ne_group }}"
+        system: true
+        state: present
+
+    - name: Create system user for node_exporter
+      ansible.builtin.user:
+        name: "{{ ne_user }}"
+        group: "{{ ne_group }}"
+        shell: /usr/sbin/nologin
+        system: true
+        create_home: false
+
+    - name: Download Node Exporter archive
+      ansible.builtin.get_url:
+        url: "{{ ne_release_base }}/v{{ ne_version }}/{{ ne_release_file }}"
+        dest: "/tmp/{{ ne_release_file }}"
+        mode: "0644"
+      vars:
+        ne_release_base: "https://github.com/prometheus/node_exporter/releases/download"
+        ne_release_file: "node_exporter-{{ ne_version }}.{{ ne_arch }}.tar.gz"
+
+    - name: Extract Node Exporter archive
+      ansible.builtin.unarchive:
+        src: "/tmp/node_exporter-{{ ne_version }}.{{ ne_arch }}.tar.gz"
+        dest: /tmp
+        remote_src: true
+
+    - name: Move binary to /usr/local/bin
+      ansible.builtin.copy:
+        src: "/tmp/node_exporter-{{ ne_version }}.{{ ne_arch }}/node_exporter"
+        dest: /usr/local/bin/node_exporter
+        mode: "0755"
+        owner: root
+        group: root
+        remote_src: true
+
+    - name: Create systemd service file for Node Exporter
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/node_exporter.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Node Exporter
+          Wants=network-online.target
+          After=network-online.target
+
+          [Service]
+          User={{ ne_user }}
+          Group={{ ne_group }}
+          Type=simple
+          ExecStart=/usr/local/bin/node_exporter --no-collector.zfs
+          Restart=always
+          RestartSec=5
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Reload systemd daemon
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Start and enable Node Exporter service
+      ansible.builtin.systemd:
+        name: node_exporter
+        enabled: true
+        state: restarted
+        daemon_reload: true

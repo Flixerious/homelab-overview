@@ -1,0 +1,44 @@
+---
+- name: Deploy Cisco IOS configuration
+  hosts: cisco_sw
+  gather_facts: false
+
+  vars:
+    ansible_connection: ansible.netcommon.network_cli
+    ansible_network_os: cisco.ios.ios
+    ansible_user: "{{ lookup('env', 'CISCO_SSH_USER') | default('cisco', true) }}"
+    ansible_password: "{{ lookup('env', 'CISCO_PASSWORD') }}"
+    CISCO_USERNAME: "{{ lookup('env', 'CISCO_USERNAME') | default('cisco', true) }}"
+    CISCO_ENABLE_SECRET_HASH: "{{ lookup('env', 'CISCO_ENABLE_SECRET_HASH') }}"
+    CISCO_USER_SECRET_HASH: "{{ lookup('env', 'CISCO_USER_SECRET_HASH') }}"
+    cisco_config_path: /tmp/cisco-config.cfg
+
+  tasks:
+    - name: Assert credentials are provided
+      ansible.builtin.assert:
+        that:
+          - ansible_password | length > 0
+          - CISCO_ENABLE_SECRET_HASH | length > 0
+          - CISCO_USER_SECRET_HASH | length > 0
+        fail_msg: "Не заданы CISCO_PASSWORD / CISCO_ENABLE_SECRET_HASH / CISCO_USER_SECRET_HASH"
+
+    - name: Render configuration
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../network/cisco/config.cfg.j2"
+        dest: "{{ cisco_config_path }}"
+        mode: "0600"
+      delegate_to: localhost
+      no_log: true
+
+    - name: Apply configuration
+      cisco.ios.ios_config:
+        src: "{{ cisco_config_path }}"
+        backup: true
+        save_when: modified
+      no_log: true
+
+    - name: Remove rendered configuration
+      ansible.builtin.file:
+        path: "{{ cisco_config_path }}"
+        state: absent
+      delegate_to: localhost

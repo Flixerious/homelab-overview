@@ -1,0 +1,6 @@
+---
+users_admin_group: wheel
+users_shell: /bin/ash
+users_packages:
+  - sudo
+  - shadow

@@ -1,0 +1,107 @@
+---
+- name: Deploy ntfy
+  hosts: ntfy
+  become: true
+
+  vars:
+    NTFY_VERSION: "2.34.0"
+    NTFY_USER: alertmanager
+    NTFY_TOPIC: homelab-alerts
+    NTFY_PASSWORD: "{{ lookup('env', 'NTFY_PASSWORD') }}"
+    NTFY_DEB: "/var/cache/ntfy/ntfy_{{ NTFY_VERSION }}_linux_amd64.deb"
+    NTFY_URL: >-
+      {{ 'https://github.com/binwiederhier/ntfy/releases/download/v'
+      ~ NTFY_VERSION ~ '/ntfy_' ~ NTFY_VERSION ~ '_linux_amd64.deb' }}
+
+  tasks:
+    - name: Assert ntfy password is provided
+      ansible.builtin.assert:
+        that:
+          - NTFY_PASSWORD | length > 0
+        fail_msg: "Не задан NTFY_PASSWORD"
+
+    - name: Ensure cache directory exists
+      ansible.builtin.file:
+        path: /var/cache/ntfy
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Download ntfy package
+      ansible.builtin.get_url:
+        url: "{{ NTFY_URL }}"
+        dest: "{{ NTFY_DEB }}"
+        owner: root
+        group: root
+        mode: "0644"
+      retries: 3
+      delay: 10
+
+    - name: Install ntfy package
+      ansible.builtin.apt:
+        deb: "{{ NTFY_DEB }}"
+        state: present
+
+    - name: Ensure ntfy data directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: ntfy
+        group: ntfy
+        mode: "0750"
+      loop:
+        - /var/lib/ntfy
+        - /var/cache/ntfy
+        - /var/cache/ntfy/attachments
+
+    - name: Deploy the config
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../ntfy/server.yml.j2"
+        dest: /etc/ntfy/server.yml
+        owner: root
+        group: ntfy
+        mode: "0640"
+        force: true
+      notify: Restart ntfy
+
+    - name: Ensure ntfy is enabled and started
+      ansible.builtin.service:
+        name: ntfy
+        state: started
+        enabled: true
+
+    - name: Create alertmanager user
+      ansible.builtin.command: ntfy user add --role=user {{ NTFY_USER }}
+      environment:
+        NTFY_PASSWORD: "{{ NTFY_PASSWORD }}"
+      register: ntfy_user_add
+      changed_when: ntfy_user_add.rc == 0
+      failed_when: false
+      no_log: true
+
+    - name: Ensure alertmanager password is up to date
+      ansible.builtin.command: ntfy user change-pass {{ NTFY_USER }}
+      environment:
+        NTFY_PASSWORD: "{{ NTFY_PASSWORD }}"
+      changed_when: false
+      no_log: true
+
+    - name: Ensure alertmanager is a regular user
+      ansible.builtin.command: ntfy user change-role {{ NTFY_USER }} user
+      changed_when: false
+
+    - name: Grant access to the alerts topic
+      ansible.builtin.command: ntfy access {{ NTFY_USER }} {{ NTFY_TOPIC }} rw
+      changed_when: false
+
+    - name: Restart ntfy after user changes
+      ansible.builtin.service:
+        name: ntfy
+        state: restarted
+
+  handlers:
+    - name: Restart ntfy
+      ansible.builtin.service:
+        name: ntfy
+        state: restarted
